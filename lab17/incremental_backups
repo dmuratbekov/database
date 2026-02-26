@@ -1,0 +1,26 @@
+# Setting up continuous archiving:
+
+-- Enable WAL archiving in postgresql.conf
+archive_mode = on
+archive_command = 'cp %p /backup/wal/%f'
+wal_level = replica
+
+
+
+# Creating base backup:
+
+# Create base backup using pg_basebackup
+pg_basebackup -h localhost -U replication_user -D /backup/base -Ft -z -P
+
+# Create base backup with WAL files included
+pg_basebackup -h localhost -U replication_user -D /backup/base -x -P
+
+
+# WAL archive management:
+
+# Manual WAL file archiving
+pg_switch_wal();  -- Force WAL segment switch
+
+# Archive cleanup (remove old WAL files)
+pg_archivecleanup /backup/wal 000000010000000000000010
+

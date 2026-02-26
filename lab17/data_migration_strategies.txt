@@ -1,0 +1,81 @@
+# Strategy 1: Dump and Restore (Simple Migration)
+
+# Source database dump
+pg_dump -h source_host -U username -d source_db -Fc > migration.dump
+
+# Target database restore
+pg_restore -h target_host -U username -d target_db migration.dump
+
+
+
+# Strategy 2: Logical Replication (Minimal Downtime)
+
+-- On source database: Create publication
+CREATE PUBLICATION migration_pub FOR ALL TABLES;
+
+-- On target database: Create subscription
+CREATE SUBSCRIPTION migration_sub 
+CONNECTION 'host=source_host dbname=source_db user=replication_user' 
+PUBLICATION migration_pub;
+
+
+
+# Strategy 3: Physical Replication (Zero Downtime)
+
+# Set up streaming replication
+# In postgresql.conf on primary
+wal_level = replica
+max_wal_senders = 3
+
+# Create standby using pg_basebackup
+pg_basebackup -h primary_host -D /var/lib/postgresql/standby -U replication_user -R -P
+
+
+
+# Strategy 4: ETL Pipeline Migration
+
+-- Create staging tables
+CREATE TABLE staging_customers AS SELECT * FROM customers WHERE 1=0;
+
+-- Extract data in batches
+COPY (SELECT * FROM customers LIMIT 10000 OFFSET 0) 
+TO '/tmp/customers_batch_1.csv' WITH CSV HEADER;
+
+-- Transform and load
+COPY staging_customers FROM '/tmp/customers_batch_1.csv' WITH CSV HEADER;
+
+-- Validate and merge
+INSERT INTO target_customers 
+SELECT * FROM staging_customers 
+ON CONFLICT (customer_id) DO UPDATE SET ...;
+
+
+
+# Migration best practices:
+
+# Pre-migration checklist
+# 1. Verify source data integrity
+SELECT COUNT(*) FROM source_table;
+
+# 2. Test migration on smaller dataset
+pg_dump -h source -U user -d db -t small_table | psql -h target -U user -d db
+
+# 3. Monitor migration progress
+SELECT pid, usename, application_name, client_addr, state 
+FROM pg_stat_activity 
+WHERE application_name = 'pg_dump';
+
+# 4. Post-migration validation
+SELECT COUNT(*) FROM target_table;
+
+
+
+# Handling large table migrations:
+
+-- Partition large tables for easier migration
+CREATE TABLE large_table_2023 PARTITION OF large_table 
+FOR VALUES FROM ('2023-01-01') TO ('2024-01-01');
+
+-- Migrate partitions individually
+pg_dump -h source -U user -d db -t large_table_2023 | psql -h target -U user -d db
+

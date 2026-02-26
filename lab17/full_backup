@@ -1,0 +1,36 @@
+# Creating full backups:
+
+# Full backup with all databases on the server
+pg_dumpall -h localhost -U postgres > full_cluster_backup.sql
+
+# Full backup of single database with all objects
+pg_dump -h localhost -U username -d production_db -Fc --verbose > full_production_backup.dump
+
+# Full backup with ownership information preserved
+pg_dump -h localhost -U username -d database_name -Fc -O > backup_with_ownership.dump
+
+
+
+# Automated backup script example:
+
+#!/bin/bash
+# Daily backup script
+DATE=$(date +%Y%m%d_%H%M%S)
+BACKUP_DIR="/backups/postgresql"
+DB_NAME="production_db"
+
+pg_dump -h localhost -U backup_user -d $DB_NAME -Fc > "$BACKUP_DIR/${DB_NAME}_${DATE}.dump"
+
+# Keep only last 7 days of backups
+find $BACKUP_DIR -name "${DB_NAME}_*.dump" -mtime +7 -delete
+
+
+
+# Backup validation:
+
+# Test backup integrity
+pg_restore --list backup.dump
+
+# Verify backup can be restored (to test database)
+createdb test_restore
+pg_restore -d test_restore backup.dump
